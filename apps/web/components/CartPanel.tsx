@@ -71,7 +71,7 @@ export function CartPanel() {
             {line.discountCents > 0 && (
               <s className="text-sm text-text-muted">{formatCents(line.lineTotalCents)}</s>
             )}
-            <span className="w-20 text-right font-medium text-text">
+            <span data-testid="cart-line-payable" className="w-20 text-right font-medium text-text">
               {formatCents(line.payableCents)}
             </span>
 

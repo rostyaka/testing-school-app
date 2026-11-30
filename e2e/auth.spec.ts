@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { test } from "./fixture/test";
+import { expect } from "@playwright/test";
 
 const SEEDED_EMAIL = "student@example.com";
 const SEEDED_PASSWORD = "Password123!";

@@ -37,6 +37,7 @@ export function CatalogueFilters({
         value={value.q}
         onChange={(q) => onChange({ ...value, q })}
         placeholder="Search products"
+        dataTestId="catalogue-search"
       />
 
       <div className="mb-4">

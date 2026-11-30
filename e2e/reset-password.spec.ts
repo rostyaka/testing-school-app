@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { test } from "./fixture/test";
+import { expect, type Page } from "@playwright/test";
 import { clearMailbox, readLatestResetLink } from "./helpers";
 
 const SEEDED_EMAIL = "student@example.com";

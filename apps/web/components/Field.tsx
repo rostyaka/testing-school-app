@@ -3,11 +3,11 @@
 import { borderFor, controlClassName, FieldShell } from "./FieldShell";
 
 export function Field({
-  id, label, type = "text", value, onChange, errors, autoComplete, placeholder, required, inputMode,
+  id, label, type = "text", value, onChange, errors, autoComplete, placeholder, required, inputMode, dataTestId
 }: {
   id: string; label: string; type?: string; value: string;
   onChange: (value: string) => void; errors?: string[]; autoComplete?: string; placeholder?: string;
-  required?: boolean; inputMode?: "numeric";
+  required?: boolean; inputMode?: "numeric"; dataTestId?: string;
 }) {
   const hasErrors = Boolean(errors?.length);
   return (
@@ -25,6 +25,7 @@ export function Field({
         aria-describedby={hasErrors ? `${id}-error` : undefined}
         onChange={(event) => onChange(event.target.value)}
         className={`${controlClassName} ${borderFor(hasErrors)}`}
+        data-testid={dataTestId}
       />
     </FieldShell>
   );
