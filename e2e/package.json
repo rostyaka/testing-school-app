@@ -8,6 +8,8 @@
   "devDependencies": {
     "@playwright/test": "1.56.0",
     "@prisma/client": "6.19.3",
+    "@school/api": "workspace:*",
+    "@school/shared": "workspace:*",
     "@types/node": "^22",
     "prisma": "6.19.3",
     "typescript": "^5.9.3"

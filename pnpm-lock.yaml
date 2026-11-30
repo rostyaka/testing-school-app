@@ -156,6 +156,12 @@ importers:
       '@prisma/client':
         specifier: 6.19.3
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
+      '@school/api':
+        specifier: workspace:*
+        version: link:../apps/api
+      '@school/shared':
+        specifier: workspace:*
+        version: link:../packages/shared
       '@types/node':
         specifier: ^22
         version: 22.20.1

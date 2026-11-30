@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { APIRequestContext, expect, test as playwrightTest } from "@playwright/test";
 import { PrismaClient, Product } from "@prisma/client";
+import { CatalogService, ProductView } from "@school/api/src/catalog/catalog.service";
+import { PrismaService } from "@school/api/src/prisma/prisma.service";
+import { createProductSchema } from "@school/shared";
 import { Application } from "../app";
 
 // The database the running API reads — the same default as
@@ -52,6 +55,7 @@ export type ApiProduct = {
 
 type WorkerFixtures = {
   db: PrismaClient;
+  catalogService: CatalogService;
 };
 
 type TestFixtures = {
@@ -59,6 +63,7 @@ type TestFixtures = {
   createProduct: (input: NewProduct) => Promise<Product>;
   adminApi: APIRequestContext;
   createProductViaApi: (input: NewApiProduct) => Promise<ApiProduct>;
+  createProductViaService: (input: NewApiProduct) => Promise<ProductView>;
 };
 
 export const test = playwrightTest.extend<TestFixtures, WorkerFixtures>({
@@ -68,6 +73,21 @@ export const test = playwrightTest.extend<TestFixtures, WorkerFixtures>({
       await db.$connect();
       await use(db);
       await db.$disconnect();
+    },
+    { scope: "worker" },
+  ],
+
+  /**
+   * The API's own `CatalogService`, imported from `@school/api` and built by
+   * hand rather than by Nest: it needs nothing but a `PrismaService`, which
+   * is a `PrismaClient` pointed at the database the running API reads.
+   */
+  catalogService: [
+    async ({}, use) => {
+      const prisma = new PrismaService({ datasources: { db: { url: DATABASE_URL } } });
+      await prisma.$connect();
+      await use(new CatalogService(prisma));
+      await prisma.$disconnect();
     },
     { scope: "worker" },
   ],
@@ -163,6 +183,39 @@ export const test = playwrightTest.extend<TestFixtures, WorkerFixtures>({
       expect(res.status(), `POST /products: ${await res.text()}`).toBe(201);
 
       const product = (await res.json()) as ApiProduct;
+      createdIds.push(product.id);
+      return product;
+    });
+
+    if (createdIds.length > 0) {
+      await db.product.deleteMany({ where: { id: { in: createdIds } } });
+    }
+  },
+
+  /**
+   * Adds a product by calling `CatalogService.create` in this process — the
+   * code `POST /products` runs, without HTTP or a sign-in. The input is parsed
+   * with the same `createProductSchema` the controller's pipe applies, so the
+   * service sees what it would see behind the endpoint. Deletes the product
+   * when the test ends; slug and name get the same unique suffix as the other
+   * product fixtures.
+   */
+  createProductViaService: async ({ catalogService, db }, use) => {
+    const createdIds: string[] = [];
+
+    await use(async (input) => {
+      const suffix = randomUUID().slice(0, 8);
+      const product = await catalogService.create(
+        createProductSchema.parse({
+          slug: `e2e-${suffix}`,
+          name: `${input.name} ${suffix}`,
+          description: `${input.name} created by an end-to-end test`,
+          priceCents: input.priceCents,
+          discountPercent: input.discountPercent,
+          stock: input.stock ?? 10,
+          categories: input.categories,
+        }),
+      );
       createdIds.push(product.id);
       return product;
     });

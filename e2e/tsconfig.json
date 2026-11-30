@@ -3,7 +3,11 @@
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022", "DOM"],
-    "noEmit": true
+    "noEmit": true,
+    // The service fixture imports the API's Nest classes, which are
+    // written for legacy decorators, as `apps/api/tsconfig.json` compiles them.
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
   },
   "include": ["."]
 }
