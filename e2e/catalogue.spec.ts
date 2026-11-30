@@ -7,10 +7,10 @@ const PRICE_CENTS = 3450;
 const PRICE = "$34.50";
 
 test("browse the catalogue and put something in the cart", async ({
-  createProduct,
+  createProductViaService,
   unauthenticatedApp: { catalogue, cart },
 }) => {
-  const product = await createProduct({ name: "Laptop", priceCents: PRICE_CENTS });
+  const product = await createProductViaService({ name: "Laptop", priceCents: PRICE_CENTS });
 
   await catalogue.open();
   await catalogue.expectLoaded();
