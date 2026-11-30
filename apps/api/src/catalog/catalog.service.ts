@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Category, Prisma } from "@prisma/client";
-import { CatalogueQuery, SortOption } from "@school/shared";
+import { CatalogueQuery, CreateProductInput, SortOption } from "@school/shared";
+import { AppError } from "../common/error-response";
 import { effectivePriceCents } from "../common/money";
 import { PAGE_SIZE, pageSlice, totalPages } from "../common/pagination";
 import { PrismaService } from "../prisma/prisma.service";
@@ -108,6 +109,55 @@ export class CatalogService {
       total: items.length,
       totalPages: totalPages(items.length, PAGE_SIZE),
     };
+  }
+
+  /**
+   * Adds a product to the catalogue. The id follows the seed's convention
+   * (`prd_` and the slug with underscores), and the image is the cover art the
+   * web app draws from the slug. Uniqueness of the slug is enforced by
+   * catching the constraint violation, not by reading first: two requests for
+   * the same slug at the same moment would both pass a read-then-write check.
+   */
+  async create(input: CreateProductInput): Promise<ProductView> {
+    const categories = await this.prisma.category.findMany({
+      where: { slug: { in: input.categories } },
+    });
+    const known = new Set(categories.map((category) => category.slug));
+    const unknown = input.categories.filter((slug) => !known.has(slug));
+    if (unknown.length > 0) {
+      throw new AppError("VALIDATION_FAILED", "Check the highlighted fields", 400, {
+        categories: [`No such category: ${unknown.join(", ")}`],
+      });
+    }
+
+    try {
+      const product = await this.prisma.product.create({
+        data: {
+          id: `prd_${input.slug.replace(/-/g, "_")}`,
+          slug: input.slug,
+          name: input.name,
+          description: input.description,
+          priceCents: input.priceCents,
+          discountPercent: input.discountPercent,
+          imageUrl: `/product-image/${input.slug}`,
+          stock: input.stock,
+          categories: {
+            create: categories.map((category) => ({ categoryId: category.id })),
+          },
+        },
+        include: productWithCategories,
+      });
+      return toProductView(product);
+    } catch (error) {
+      // Both the slug and the id derived from it are unique, so either
+      // constraint means the same thing to the caller.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new AppError("SLUG_TAKEN", "Check the highlighted fields", 409, {
+          slug: ["A product with this slug already exists"],
+        });
+      }
+      throw error;
+    }
   }
 
   async listCategories(): Promise<CategoryView[]> {

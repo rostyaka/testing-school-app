@@ -76,6 +76,16 @@ CAT-08   The catalogue is paginated at 12 products a page, and reports the
 CAT-09   Changing any filter returns the visitor to page 1.
 CAT-10   While the catalogue is loading, the page says so. It does not report
          that no products were found before the results have arrived.
+CAT-11   POST /products adds a product to the catalogue and returns it with
+         201, in the shape GET /products lists it. Only a signed-in
+         administrator may add one: without a session the request is answered
+         401, and a signed-in user who is not an administrator is answered
+         403. The request names the slug, name, description, price in whole
+         cents (at least 1), stock (at least 0), and optionally a whole
+         percentage off from 0 to 99 and the slugs of existing categories. A
+         slug already in use is answered 409; an invalid field or a category
+         that does not exist is answered 400 naming the field. A refused
+         request adds nothing.
 
 ## Cart
 
