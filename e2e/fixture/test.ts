@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { test as playwrightTest } from "@playwright/test";
+import { APIRequestContext, expect, test as playwrightTest } from "@playwright/test";
 import { PrismaClient, Product } from "@prisma/client";
 import { Application } from "../app";
 
@@ -7,6 +7,13 @@ import { Application } from "../app";
 // `apps/api/.env.example`, overridable like WEB_URL and MAILDEV_URL are.
 const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgresql://school:school@localhost:5432/school";
+
+// The API the web app talks to — the same default as `apps/web/lib/api.ts`.
+const API_URL = process.env.API_URL ?? "http://localhost:4000";
+
+// The seeded administrator (see `apps/api/prisma/demo-accounts.ts`).
+const ADMIN_EMAIL = "admin@example.com";
+const ADMIN_PASSWORD = "Password123!";
 
 // The cookie the API issues to a signed-out browser once it has a cart
 // (see `apps/api/src/cart/cart-cookie.ts`).
@@ -24,6 +31,25 @@ export type NewProduct = {
   stock?: number;
 };
 
+/** What `createProductViaApi` sends on top of `NewProduct`: category slugs. */
+export type NewApiProduct = NewProduct & {
+  categories?: string[];
+};
+
+/** A product as `POST /products` returns it — the shape `GET /products` lists. */
+export type ApiProduct = {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  priceCents: number;
+  discountPercent: number;
+  effectivePriceCents: number;
+  imageUrl: string;
+  stock: number;
+  categories: { id: string; slug: string; name: string }[];
+};
+
 type WorkerFixtures = {
   db: PrismaClient;
 };
@@ -31,6 +57,8 @@ type WorkerFixtures = {
 type TestFixtures = {
   unauthenticatedApp: Application;
   createProduct: (input: NewProduct) => Promise<Product>;
+  adminApi: APIRequestContext;
+  createProductViaApi: (input: NewApiProduct) => Promise<ApiProduct>;
 };
 
 export const test = playwrightTest.extend<TestFixtures, WorkerFixtures>({
@@ -83,6 +111,58 @@ export const test = playwrightTest.extend<TestFixtures, WorkerFixtures>({
           stock: input.stock ?? 10,
         },
       });
+      createdIds.push(product.id);
+      return product;
+    });
+
+    if (createdIds.length > 0) {
+      await db.product.deleteMany({ where: { id: { in: createdIds } } });
+    }
+  },
+
+  /**
+   * An API client signed in as the seeded administrator. Signing in stores
+   * the session cookies on this context, so every later request carries the
+   * admin's access token. One sign-in per test: the access token lives only
+   * 15 minutes, which a whole worker can outlast.
+   */
+  adminApi: async ({ playwright }, use) => {
+    const api = await playwright.request.newContext({ baseURL: API_URL });
+    const login = await api.post("/auth/login", {
+      data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
+    });
+    expect(login.status(), `signing in as ${ADMIN_EMAIL}`).toBe(200);
+
+    await use(api);
+    await api.dispose();
+  },
+
+  /**
+   * Adds a product through `POST /products` as the administrator, so it goes
+   * through the same validation as any product the app accepts, and deletes
+   * it when the test ends. There is no endpoint for deleting a product, so
+   * that part goes to the database. Slug and name get the same unique suffix
+   * as `createProduct`.
+   */
+  createProductViaApi: async ({ adminApi, db }, use) => {
+    const createdIds: string[] = [];
+
+    await use(async (input) => {
+      const suffix = randomUUID().slice(0, 8);
+      const res = await adminApi.post("/products", {
+        data: {
+          slug: `e2e-${suffix}`,
+          name: `${input.name} ${suffix}`,
+          description: `${input.name} created by an end-to-end test`,
+          priceCents: input.priceCents,
+          discountPercent: input.discountPercent ?? 0,
+          stock: input.stock ?? 10,
+          categories: input.categories ?? [],
+        },
+      });
+      expect(res.status(), `POST /products: ${await res.text()}`).toBe(201);
+
+      const product = (await res.json()) as ApiProduct;
       createdIds.push(product.id);
       return product;
     });
